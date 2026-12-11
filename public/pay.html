@@ -1,25 +1,33 @@
 <!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Pembayaran QRIS</title><link rel="stylesheet" href="/s.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<style>.qrw{background:#fff;padding:14px;border-radius:16px;display:inline-block;margin:14px auto 6px}.qrw img,.qrw canvas{display:block;width:240px;height:240px}.ctr{text-align:center}</style></head>
+<style>.qrw{background:#fff;padding:14px;border-radius:16px;display:inline-block;margin:14px auto 6px}.qrw img,.qrw canvas{display:block;width:240px;height:240px}.ctr{text-align:center}
+.ok-ic{width:84px;height:84px;border-radius:50%;background:#22c55e;display:grid;place-items:center;margin:18px auto 10px;animation:pop .35s ease-out}.ok-ic svg{width:46px;height:46px}
+@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}</style></head>
 <body><main style="max-width:420px;margin-top:5vh"><div class="card" id="c"><p class="mu">Memuat...</p></div></main>
 <script>
 const $=s=>document.querySelector(s),rp=n=>'Rp '+Number(n).toLocaleString('id-ID'),id=location.pathname.split('/').pop();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let o,t1,t2;
-async function load(){const r=await fetch('/api/pay/'+id);if(!r.ok){$('#c').innerHTML='<h2>Invoice tidak ditemukan</h2>';return}o=await r.json();draw();
+let o,t1,t2,busy=0;
+async function load(){const r=await fetch('/api/pay/'+id,{cache:'no-store'});if(r.ok===false){$('#c').innerHTML='<h2>Invoice tidak ditemukan</h2>';return}o=await r.json();draw();
  if(o.status==='pending'){t1=setInterval(tick,1000);t2=setInterval(chk,3000)}}
-function draw(){const s=o.status,lab={pending:'Menunggu pembayaran',paid:'Pembayaran berhasil',expired:'Kadaluarsa',cancelled:'Dibatalkan'}[s];
+function draw(){const s=o.status;
+ if(s==='paid'){$('#c').innerHTML=`<div class="ctr"><div class="ok-ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></div>
+ <h2 style="margin:6px 0">Pembayaran berhasil</h2><div class="big">${rp(o.amount)}</div><p class="mu">${esc(o.merchant)}${o.item?' · '+esc(o.item):''}</p>
+ <p class="mu">ID: ${esc(o.id)}</p><p class="mu">Terima kasih, halaman ini boleh ditutup.</p></div>`;return}
+ const lab={pending:'Menunggu pembayaran',expired:'Kadaluarsa',cancelled:'Dibatalkan'}[s];
  $('#c').innerHTML=`<span class="tag ${s}">${lab}</span>${o.env==='sandbox'?' <span class="tag">SANDBOX</span>':''}
  <p class="mu" style="margin-top:12px">${esc(o.merchant)}${o.item?' · '+esc(o.item):''}</p>
  <div class="mu">Total bayar</div><div class="big">${rp(o.amount)}</div>
  ${s==='pending'?(o.qris?`<div class="ctr"><div class="qrw" id="qr"></div><div class="mu">Scan pakai DANA, GoPay, OVO, ShopeePay, LinkAja, atau m-banking</div>
  <button class="g sm" style="margin-top:10px" onclick="dl()">Simpan gambar QR</button></div>`:`<p class="er">QRIS merchant belum dipasang.</p>`)+`
  <div class="row" style="margin-top:14px"><span class="mu">Sisa waktu</span><b id="cd"></b></div>
- <p class="mu" style="margin-top:12px">Nominal sudah otomatis di QR, tinggal scan dan bayar. Halaman ini update sendiri setelah pembayaran masuk.</p>`:''}`;
+ <p class="mu" style="margin-top:12px">Setelah bayar, kembali ke halaman ini. Status berubah otomatis dalam beberapa detik.</p>`:''}`;
  if(s==='pending'&&o.qris)new QRCode($('#qr'),{text:o.qris,width:480,height:480,correctLevel:QRCode.CorrectLevel.M});tick()}
 function dl(){const c=$('#qr canvas'),a=document.createElement('a');a.href=c.toDataURL('image/png');a.download='QRIS-'+o.id+'.png';a.click()}
-function tick(){const e=$('#cd');if(!e)return;const s=Math.max(0,Math.floor((new Date(o.expires_at)-Date.now())/1000));e.textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');if(!s)chk()}
-async function chk(){try{const d=await(await fetch('/api/pay/'+id)).json();if(d.status!=='pending'){o=d;clearInterval(t1);clearInterval(t2);draw()}}catch(e){}}
+function tick(){const e=$('#cd');if(e===null)return;const s=Math.max(0,Math.floor((new Date(o.expires_at)-Date.now())/1000));e.textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');if(s<1)chk()}
+async function chk(){if(busy||o===undefined||o.status==='paid')return;busy=1;try{const d=await(await fetch('/api/pay/'+id,{cache:'no-store'})).json();if(d.status&&d.status===o.status){}else if(d.status){o=d;clearInterval(t1);clearInterval(t2);draw()}}catch(e){}busy=0}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')chk()});
+addEventListener('focus',chk);addEventListener('pageshow',chk);
 load();
 </script></body></html>
