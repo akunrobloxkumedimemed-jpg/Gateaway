@@ -1,0 +1,10 @@
+create extension if not exists pgcrypto;
+create table if not exists users(id uuid primary key default gen_random_uuid(),email text unique not null,name text,pass text not null,plan text default 'FREE',plan_until timestamptz default now()+interval '7 days',webhook_url text,webhook_secret text default encode(gen_random_bytes(12),'hex'),created_at timestamptz default now());
+create table if not exists merchants(id uuid primary key default gen_random_uuid(),user_id uuid not null references users(id) on delete cascade,name text not null,dana_number text not null,dana_name text,notify_token text not null,created_at timestamptz default now());
+create table if not exists api_keys(id uuid primary key default gen_random_uuid(),user_id uuid not null references users(id) on delete cascade,merchant_id uuid references merchants(id) on delete cascade,name text,prefix text,hash text not null,created_at timestamptz default now());
+create table if not exists invoices(id text primary key,user_id uuid references users(id) on delete cascade,merchant_id uuid references merchants(id) on delete cascade,order_id text,item text,base_amount int,amount int not null,status text default 'pending',env text default 'live',created_at timestamptz default now(),expires_at timestamptz not null,paid_at timestamptz);
+create index if not exists inv_pend on invoices(merchant_id,status,amount);
+create table if not exists mutations(id uuid primary key default gen_random_uuid(),user_id uuid,merchant_id uuid references merchants(id) on delete cascade,amount int,text text,invoice_id text,created_at timestamptz default now());
+create table if not exists webhook_logs(id uuid primary key default gen_random_uuid(),user_id uuid,order_id text,url text,status_code int,payload text,created_at timestamptz default now());
+alter table users enable row level security;alter table merchants enable row level security;alter table api_keys enable row level security;
+alter table invoices enable row level security;alter table mutations enable row level security;alter table webhook_logs enable row level security;
