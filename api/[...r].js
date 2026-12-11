@@ -1,6 +1,6 @@
 const L=require('./_lib');
 module.exports=async(req,res)=>{
-const u=new URL(req.url,'http://x'),p=u.pathname.split('/').slice(2).filter(Boolean),path=p.join('/'),m=req.method,b=req.body||{},Q=Object.fromEntries(u.searchParams);
+const u=new URL(req.url,'http://x'),Q=Object.fromEntries(u.searchParams),p=(Q.__p||u.pathname.split('/').slice(2).join('/')).split('/').filter(Boolean),path=p.join('/'),m=req.method,b=req.body||{};
 const ok=d=>res.json(d),er=(c,e)=>res.status(c).json({error:e}),{db,q}=L,J=JSON.stringify;
 res.setHeader('Cache-Control','no-store');
 try{
