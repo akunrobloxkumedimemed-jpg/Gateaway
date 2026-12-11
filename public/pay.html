@@ -1,22 +1,25 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Pembayaran</title><link rel="stylesheet" href="/s.css"></head>
-<body><main style="max-width:420px;margin-top:6vh"><div class="card" id="c"><p class="mu">Memuat...</p></div></main>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Pembayaran QRIS</title><link rel="stylesheet" href="/s.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>.qrw{background:#fff;padding:14px;border-radius:16px;display:inline-block;margin:14px auto 6px}.qrw img,.qrw canvas{display:block;width:240px;height:240px}.ctr{text-align:center}</style></head>
+<body><main style="max-width:420px;margin-top:5vh"><div class="card" id="c"><p class="mu">Memuat...</p></div></main>
 <script>
 const $=s=>document.querySelector(s),rp=n=>'Rp '+Number(n).toLocaleString('id-ID'),id=location.pathname.split('/').pop();
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let o,t1,t2;
-const cp=v=>{navigator.clipboard.writeText(String(v));};
 async function load(){const r=await fetch('/api/pay/'+id);if(!r.ok){$('#c').innerHTML='<h2>Invoice tidak ditemukan</h2>';return}o=await r.json();draw();
  if(o.status==='pending'){t1=setInterval(tick,1000);t2=setInterval(chk,3000)}}
 function draw(){const s=o.status,lab={pending:'Menunggu pembayaran',paid:'Pembayaran berhasil',expired:'Kadaluarsa',cancelled:'Dibatalkan'}[s];
- $('#c').innerHTML=`<span class="tag ${s}">${lab}</span>${o.env==='sandbox'?' <span class="tag">SANDBOX</span>':''}<p class="mu" style="margin-top:12px">${o.item||''}</p>
- <div class="mu">Transfer tepat sebesar</div><div class="big">${rp(o.amount)}</div>
- ${s==='pending'?`<button class="g sm" onclick="cp(${o.amount})">Salin nominal</button>
- <div class="row" style="margin-top:14px"><span class="mu">DANA</span><b>${o.dana||'-'}</b></div>
- <div class="row"><span class="mu">A/N</span><b>${o.dana_name||'-'}</b></div>
- <div class="row"><span class="mu">Sisa waktu</span><b id="cd"></b></div>
- <button class="g sm" style="margin-top:10px" onclick="cp('${o.dana}')">Salin nomor DANA</button>
- <p class="mu" style="margin-top:12px">Nominal harus sama persis (termasuk 2 digit terakhir) agar terdeteksi otomatis. Halaman ini update sendiri.</p>`:''}`;tick()}
-function tick(){const e=$('#cd');if(!e)return;const s=Math.max(0,Math.floor((new Date(o.expires_at)-Date.now())/1000));e.textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
+ $('#c').innerHTML=`<span class="tag ${s}">${lab}</span>${o.env==='sandbox'?' <span class="tag">SANDBOX</span>':''}
+ <p class="mu" style="margin-top:12px">${esc(o.merchant)}${o.item?' · '+esc(o.item):''}</p>
+ <div class="mu">Total bayar</div><div class="big">${rp(o.amount)}</div>
+ ${s==='pending'?(o.qris?`<div class="ctr"><div class="qrw" id="qr"></div><div class="mu">Scan pakai DANA, GoPay, OVO, ShopeePay, LinkAja, atau m-banking</div>
+ <button class="g sm" style="margin-top:10px" onclick="dl()">Simpan gambar QR</button></div>`:`<p class="er">QRIS merchant belum dipasang.</p>`)+`
+ <div class="row" style="margin-top:14px"><span class="mu">Sisa waktu</span><b id="cd"></b></div>
+ <p class="mu" style="margin-top:12px">Nominal sudah otomatis di QR, tinggal scan dan bayar. Halaman ini update sendiri setelah pembayaran masuk.</p>`:''}`;
+ if(s==='pending'&&o.qris)new QRCode($('#qr'),{text:o.qris,width:480,height:480,correctLevel:QRCode.CorrectLevel.M});tick()}
+function dl(){const c=$('#qr canvas'),a=document.createElement('a');a.href=c.toDataURL('image/png');a.download='QRIS-'+o.id+'.png';a.click()}
+function tick(){const e=$('#cd');if(!e)return;const s=Math.max(0,Math.floor((new Date(o.expires_at)-Date.now())/1000));e.textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');if(!s)chk()}
 async function chk(){try{const d=await(await fetch('/api/pay/'+id)).json();if(d.status!=='pending'){o=d;clearInterval(t1);clearInterval(t2);draw()}}catch(e){}}
 load();
 </script></body></html>

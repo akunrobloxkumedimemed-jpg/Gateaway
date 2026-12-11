@@ -8,3 +8,5 @@ create table if not exists mutations(id uuid primary key default gen_random_uuid
 create table if not exists webhook_logs(id uuid primary key default gen_random_uuid(),user_id uuid,order_id text,url text,status_code int,payload text,created_at timestamptz default now());
 alter table users enable row level security;alter table merchants enable row level security;alter table api_keys enable row level security;
 alter table invoices enable row level security;alter table mutations enable row level security;alter table webhook_logs enable row level security;
+alter table merchants add column if not exists qris text;
+alter table merchants alter column dana_number drop not null;

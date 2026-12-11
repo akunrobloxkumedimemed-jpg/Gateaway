@@ -17,8 +17,9 @@ if(path==='login'&&m==='POST'){
  return ok({token:L.sign({uid:u.id})})}
 if(p[0]==='pay'&&p[1]){
  const o=await L.get(p[1]);if(!o)return er(404,'tidak ditemukan');
- const[mc]=await db(`merchants?id=eq.${o.merchant_id}&select=dana_number,dana_name`);
- return ok({id:o.id,item:o.item,amount:o.amount,status:o.status,expires_at:o.expires_at,env:o.env,dana:mc&&mc.dana_number,dana_name:mc&&mc.dana_name})}
+ const[mc]=await db(`merchants?id=eq.${o.merchant_id}&select=name,qris`);
+ let qr=null;if(o.status==='pending'&&mc&&mc.qris){try{qr=L.qrisDyn(mc.qris,o.amount)}catch{}}
+ return ok({id:o.id,item:o.item,amount:o.amount,status:o.status,expires_at:o.expires_at,env:o.env,merchant:mc&&mc.name,qris:qr})}
 if(path==='notify'&&m==='POST'){
  const tk=req.headers['x-merchant-token']||Q.token;
  const[mc]=await db(`merchants?notify_token=eq.${q(String(tk||''))}`);if(!mc)return er(401,'unauthorized');
@@ -51,8 +52,11 @@ if(path==='settings'){
  if(m==='POST')await db(`users?id=eq.${uid}`,{method:'PATCH',body:J({webhook_url:b.webhook_url||null})});
  const[u]=await db(`users?id=eq.${uid}&select=webhook_url,webhook_secret`);return ok(u)}
 if(path==='merchants'){
- if(m==='POST'){if(!b.name||!b.dana_number)return er(400,'Nama & nomor DANA wajib');
-  const[r]=await db('merchants',{method:'POST',body:J({user_id:uid,name:String(b.name).slice(0,40),dana_number:String(b.dana_number).slice(0,20),dana_name:String(b.dana_name||'').slice(0,40),notify_token:L.rand(16)})});return ok(r)}
+ if(m==='POST'){const qr=String(b.qris||'').trim();
+  if(!L.qrisOk(qr))return er(400,'Kode QRIS tidak valid. Upload ulang gambar QRIS DANA kamu.');
+  if(b.id){const[r]=await db(`merchants?id=eq.${q(String(b.id))}&user_id=eq.${uid}`,{method:'PATCH',body:J({qris:qr})});if(!r)return er(404,'Merchant tidak ditemukan');return ok(r)}
+  if(!b.name)return er(400,'Nama merchant wajib');
+  const[r]=await db('merchants',{method:'POST',body:J({user_id:uid,name:String(b.name).slice(0,40),dana_number:String(b.dana_number||'').slice(0,20),dana_name:String(b.dana_name||'').slice(0,40),qris:qr,notify_token:L.rand(16)})});return ok(r)}
  if(m==='DELETE'){await db(`merchants?id=eq.${q(Q.id)}&user_id=eq.${uid}`,{method:'DELETE'});return ok({})}
  return ok(await db(`merchants?user_id=eq.${uid}&order=created_at.desc`))}
 if(path==='keys'){

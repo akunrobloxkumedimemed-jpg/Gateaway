@@ -26,4 +26,8 @@ async function hook(o){
  try{const r=await fetch(u.webhook_url,{method:'POST',headers:{'Content-Type':'application/json','X-Signature':'sha256='+sig},body});code=r.status}catch{}
  await db('webhook_logs',{method:'POST',body:JSON.stringify({user_id:o.user_id,order_id:o.id,url:u.webhook_url,status_code:code,payload:body})})}
 const out=(o,req)=>({invoice_id:o.id,order_id:o.order_id,amount:o.amount,status:o.status,environment:o.env,expires_at:o.expires_at,pay_url:`https://${req.headers.host}/pay/${o.id}`});
-module.exports={db,q,sha,rand,sign,verify,hash,check,parseAmt,get,create,hook,out};
+function crc(s){let c=0xFFFF;for(let i=0;i<s.length;i++){c^=s.charCodeAt(i)<<8;for(let j=0;j<8;j++)c=c&0x8000?((c<<1)^0x1021)&0xFFFF:(c<<1)&0xFFFF}return c.toString(16).toUpperCase().padStart(4,'0')}
+function tlv(s){const t=[];let i=0;while(i<s.length){const id=s.substr(i,2),n=parseInt(s.substr(i+2,2),10);if(!/^\d\d$/.test(id)||isNaN(n))throw new Error('QRIS tidak valid');t.push([id,s.substr(i+4,n)]);i+=4+n}return t}
+function qrisOk(s){s=String(s||'').trim();if(!s.startsWith('000201')||!s.includes('5802ID')||!/6304[0-9A-F]{4}$/i.test(s))return false;return crc(s.slice(0,-4))===s.slice(-4).toUpperCase()}
+function qrisDyn(s,amount){let o='';for(const[id,v]of tlv(String(s).trim())){if(id==='54'||id==='63')continue;if(id==='58'){const a=String(amount);o+='54'+String(a.length).padStart(2,'0')+a}o+=id+String((id==='01'?'12':v).length).padStart(2,'0')+(id==='01'?'12':v)}o+='6304';return o+crc(o)}
+module.exports={qrisOk,qrisDyn,db,q,sha,rand,sign,verify,hash,check,parseAmt,get,create,hook,out};
