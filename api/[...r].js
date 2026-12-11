@@ -1,6 +1,6 @@
 const L=require('./_lib');
 module.exports=async(req,res)=>{
-const u=new URL(req.url,'http://x'),Q=Object.fromEntries(u.searchParams),p=(Q.__p||u.pathname.split('/').slice(2).join('/')).split('/').filter(Boolean),path=p.join('/'),m=req.method,b=req.body||{};
+const u=new URL(req.url,'http://x'),Q=Object.fromEntries(u.searchParams),p=(Q.__p||u.pathname.split('/').slice(2).join('/')).split('/').filter(Boolean),path=p.join('/'),m=req.method;let b={};try{b=req.body||{}}catch(e){}if(typeof b==='string')b={text:b};
 const ok=d=>res.json(d),er=(c,e)=>res.status(c).json({error:e}),{db,q}=L,J=JSON.stringify;
 res.setHeader('Cache-Control','no-store');
 try{
@@ -23,9 +23,9 @@ if(p[0]==='pay'&&p[1]){
 if(path==='notify'&&m==='POST'){
  const tk=req.headers['x-merchant-token']||Q.token;
  const[mc]=await db(`merchants?notify_token=eq.${q(String(tk||''))}`);if(!mc)return er(401,'unauthorized');
- const amt=L.parseAmt(b);if(!amt)return er(400,'nominal tidak terbaca');
+ const amt=L.parseAmt(b);if(!amt){await db('mutations',{method:'POST',body:J({user_id:mc.user_id,merchant_id:mc.id,amount:0,text:String(b.text||'').slice(0,300)})});return er(400,'nominal tidak terbaca')}
  const now=new Date().toISOString();
- const rows=await db(`invoices?status=eq.pending&env=eq.live&merchant_id=eq.${mc.id}&amount=eq.${amt}&expires_at=gt.${now}`,{method:'PATCH',body:J({status:'paid',paid_at:now})});
+ const rows=await db(`invoices?status=eq.pending&merchant_id=eq.${mc.id}&amount=eq.${amt}&expires_at=gt.${now}`,{method:'PATCH',body:J({status:'paid',paid_at:now})});
  await db('mutations',{method:'POST',body:J({user_id:mc.user_id,merchant_id:mc.id,amount:amt,text:String(b.text||'').slice(0,300),invoice_id:rows[0]?rows[0].id:null})});
  if(rows[0])await L.hook(rows[0]);
  return ok({matched:rows.length,id:rows[0]?rows[0].id:null})}
